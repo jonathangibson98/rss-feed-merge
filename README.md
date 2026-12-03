@@ -4,6 +4,8 @@ A Home Assistant custom integration that combines multiple RSS/news feed sensors
 
 Pick your feed sensors in the UI, name the merge, and you get a sensor (like `sensor.all_news_feeds`) holding every article from all of them. Want a separate one for sports, local news, tech? Run setup again and make as many merges as you want. It's built for dashboards, markdown cards, and AI/LLM automations that need one list of headlines instead of five.
 
+**New in 3.2:** you can also add a Spotify playlist (like **New Music Friday**) as one more source, so your new-music RSS feeds and this week's new releases land in a single sensor.
+
 This started life as an AppDaemon app and was rebuilt as a proper integration, so there's no AppDaemon dependency, no YAML to edit, and no restart needed to change your feeds.
 
 ## Features
@@ -15,6 +17,7 @@ This started life as an AppDaemon app and was rebuilt as a proper integration, s
 - One sensor with the total article count as its state and the articles grouped by source in a `sources` attribute
 - Keeps only each article's title and summary
 - Skips any feed that's unavailable or has no entries instead of breaking
+- **Optional Spotify playlist as a source** (New Music Friday by default, or any public playlist), no Spotify account, developer app or API key needed
 
 ## Requirements
 
@@ -40,7 +43,8 @@ This started life as an AppDaemon app and was rebuilt as a proper integration, s
 1. Go to **Settings → Devices & Services → Add Integration**.
 2. Search for **RSS Feed Merge**.
 3. Give the merge a name (this becomes the sensor name) and select the feed sensors you want combined.
-4. Want another merge? Repeat steps 1-3 with a different name.
+4. Want Spotify's New Music Friday in there too? Switch on **Add a Spotify playlist**. The playlist box already holds New Music Friday; paste any other public playlist link (or ID) to use that instead, and set how many songs to keep (1-100).
+5. Want another merge? Repeat steps 1-4 with a different name.
 
 To change the feeds for a merge later, open that entry and click **Configure**. To rename one, delete it and re-add it.
 
@@ -61,6 +65,18 @@ sources:
         summary: Short summary here
 ```
 
+A Spotify playlist shows up as one more section at the end. The song is the `title`, the artists are the `summary`, and each song also carries its `uri` so you can hand it to `media_player.play_media`:
+
+```yaml
+  - name: Spotify - New Music Friday
+    entity_id: spotify:playlist:37i9dQZF1DX4JAvHpjipBk
+    image: https://i.scdn.co/image/...   # playlist cover
+    entries:
+      - title: Song name
+        summary: Artist, Other Artist
+        uri: spotify:track:...
+```
+
 Only the `title` and `summary` of each article are kept. Everything else (links, tags, images, authors) is dropped, which also keeps the sensor small.
 
 Merge names must be unique. Each merge is its own entry, so you can edit or delete them independently.
@@ -78,6 +94,30 @@ content: >
   **{{ e.title }}**
 
   {{ e.summary }}
+
+  {% endfor %}
+  {% endfor %}
+```
+
+## About the Spotify source
+
+Spotify shut its official Web API to its own editorial playlists (like New Music Friday) for apps created since late 2024, and tightened developer mode again in 2026. So this doesn't use the API at all. It reads the same public page Spotify uses for its website embeds, which needs no login.
+
+- It refreshes every 6 hours, which is plenty for a playlist that changes on Fridays. It also fetches once whenever the integration starts or you change the settings.
+- If Spotify is unreachable or the page changes shape, the sensor keeps the last songs it got, your RSS feeds keep working, and the log gets one warning (not one per refresh).
+- Spotify's page lists up to 100 songs, so that's the most you can keep.
+- This is an unofficial route. If Spotify ever changes that page, this part could stop working until the integration is updated. Nothing else is affected.
+- Playlists that aren't public won't load.
+
+Example card showing this week's songs:
+
+```yaml
+type: markdown
+content: >
+  {% for s in state_attr('sensor.new_music', 'sources') or [] if s.entity_id.startswith('spotify:') %}
+  ## {{ s.name }}
+  {% for e in s.entries[:10] %}
+  **{{ e.title }}** - {{ e.summary }}
 
   {% endfor %}
   {% endfor %}
@@ -110,6 +150,13 @@ content: >
     logs:
       custom_components.rss_feed_merge: debug
   ```
+
+## Development
+
+```bash
+pip install pytest-homeassistant-custom-component
+pytest
+```
 
 ## Contributing
 
