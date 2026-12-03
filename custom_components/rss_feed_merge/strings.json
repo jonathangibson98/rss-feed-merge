@@ -3,18 +3,37 @@
     "step": {
       "user": {
         "title": "RSS Feed Merge",
-        "description": "Name this merge and pick the feed sensors to combine. Run setup again to add more merges.",
-        "data": { "name": "Name", "feeds": "Feed sensors" }
+        "description": "Name this merge and pick the feed sensors to combine. Optionally add a Spotify playlist such as New Music Friday. Run setup again to add more merges.",
+        "data": {
+          "name": "Name",
+          "feeds": "Feed sensors",
+          "include_spotify": "Add a Spotify playlist",
+          "spotify_playlist": "Playlist link or ID",
+          "spotify_limit": "Max songs to keep"
+        }
       }
     },
-    "abort": { "already_configured": "A merge with that name already exists." }
+    "abort": {
+      "already_configured": "A merge with that name already exists."
+    },
+    "error": {
+      "invalid_playlist": "That doesn't look like a Spotify playlist link or ID."
+    }
   },
   "options": {
     "step": {
       "init": {
         "title": "RSS Feed Merge",
-        "data": { "feeds": "Feed sensors" }
+        "data": {
+          "feeds": "Feed sensors",
+          "include_spotify": "Add a Spotify playlist",
+          "spotify_playlist": "Playlist link or ID",
+          "spotify_limit": "Max songs to keep"
+        }
       }
+    },
+    "error": {
+      "invalid_playlist": "That doesn't look like a Spotify playlist link or ID."
     }
   }
 }
