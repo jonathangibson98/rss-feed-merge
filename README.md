@@ -16,6 +16,8 @@ This started life as an AppDaemon app and was rebuilt as a proper integration, s
 - Updates instantly whenever any source feed updates
 - One sensor with the total article count as its state and the articles grouped by source in a `sources` attribute
 - Keeps only each article's title and summary
+- **Readable by default:** HTML is stripped from summaries, and muspy new-release feeds are turned into clean artist / release / date entries
+- A ready-to-read `summary` for announcements and AI prompts, and one `combined` list with repeats merged
 - Skips any feed that's unavailable or has no entries instead of breaking
 - **Optional Spotify playlist as a source** (New Music Friday by default, or any public playlist), no Spotify account, developer app or API key needed
 
@@ -52,34 +54,54 @@ To change the feeds for a merge later, open that entry and click **Configure**. 
 
 | Entity | State | Attributes |
 |---|---|---|
-| `sensor.<your merge name>` (e.g. `sensor.all_news_feeds`, `sensor.sports_news`) | Total number of articles across that merge's feeds | `sources`: a list with one section per feed |
+| `sensor.<your merge name>` (e.g. `sensor.all_news_feeds`, `sensor.new_music_feeds`) | Total number of entries across that merge's feeds | see below |
 
-Each item in `sources` looks like this:
+| Attribute | What it is |
+|---|---|
+| `summary` | Plain sentences, ready to read aloud or paste into an AI prompt |
+| `sources` | One section per feed, each with `name`, `entity_id`, `count` and `entries` (`title`, `summary`) |
+| `combined` | Everything in one list, repeats merged (`from` lists which feeds had it) |
+| `combined_count`, `upcoming_count` | Numbers |
+
+Example `summary` for a merge of two people's muspy feeds plus New Music Friday:
+
+```text
+Coming up: Starset: r e v e l a t 1 0 n s (Album, Dec 4) [Jon]; Ice Nine Kills: Every Flick (Album, 2027) [Jon, MJ].
+Out now: 21 Savage: Cookin (Single, Nov 23) [Jon, MJ]; Latto: 50 Bands (Single, Nov 23) [MJ].
+Spotify - New Music Friday: Bichote by Anuel AA; Burn This Shit Down by Travis Scott; ...
+```
+
+The [names] only show when you merge more than one feed. Long lists are cut to 8 per line, with "and N more".
+
+Each entry in `sources` looks like this (HTML is gone, long text is trimmed):
 
 ```yaml
 sources:
   - name: Local News            # the feed sensor's friendly name
     entity_id: sensor.local_news
+    count: 12
     entries:
       - title: Headline here
         summary: Short summary here
 ```
 
-A Spotify playlist shows up as one more section at the end. The song is the `title`, the artists are the `summary`, and each song also carries its `uri` so you can hand it to `media_player.play_media`:
+Entries in `combined` carry the same `title` and `summary`, plus `from`. If the feed is muspy new-release emails, they also get `artist`, `release`, `kind` (Album, Single, EP...), `date` and `upcoming`:
 
 ```yaml
-  - name: Spotify - New Music Friday
-    entity_id: spotify:playlist:37i9dQZF1DX4JAvHpjipBk
-    image: https://i.scdn.co/image/...   # playlist cover
-    entries:
-      - title: Song name
-        summary: Artist, Other Artist
-        uri: spotify:track:...
+combined:
+  - title: Starset - r e v e l a t 1 0 n s
+    summary: Album, coming Dec 4
+    artist: Starset
+    release: r e v e l a t 1 0 n s
+    kind: Album
+    date: "2026-12-04"
+    upcoming: true
+    from: [Jon's New Music]
 ```
 
-Only the `title` and `summary` of each article are kept. Everything else (links, tags, images, authors) is dropped, which also keeps the sensor small.
+Dated entries come first, newest date first, then entries with no date (like Spotify songs). "Coming up" flips to "Out now" at midnight by itself.
 
-Merge names must be unique. Each merge is its own entry, so you can edit or delete them independently.
+A Spotify playlist shows up as one more section at the end. The song is the `title`, the artists are the `summary`, and each song also carries its `uri` so you can hand it to `media_player.play_media`.
 
 ## Example: markdown card
 
@@ -125,7 +147,7 @@ content: >
 
 ## Good to know
 
-- **Articles are not sorted or de-duplicated.** Each feed keeps its own order, and feeds appear in the order you selected them.
+- **`sources` keeps each feed's own order** and isn't de-duplicated. Use `combined` when you want repeats merged and dates sorted.
 - **Recorder size limit.** Home Assistant won't store attributes over 16 KB in the database, and a lot of feeds can still go past that even with only titles and summaries. The sensor still works live, but you'd get a warning in the log. Excluding it from the recorder is cheap insurance and keeps your database lean:
 
   ```yaml
