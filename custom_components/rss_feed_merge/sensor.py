@@ -11,8 +11,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
     async_track_state_change_event,
+    async_track_time_change,
     async_track_time_interval,
 )
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_FEEDS,
@@ -25,6 +27,7 @@ from .const import (
     DEFAULT_SPOTIFY_LIMIT,
     SPOTIFY_REFRESH_HOURS,
 )
+from .friendly import build
 from .spotify import EMBED_URL, parse_playlist
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,6 +69,10 @@ class AllNewsFeedsSensor(SensorEntity):
                     self.hass, self._feeds, self._feed_changed
                 )
             )
+        # "Coming up" turns into "Out now" at midnight even if no feed changed.
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5)
+        )
         if self._spotify_on:
             self.async_on_remove(
                 async_track_time_interval(
@@ -80,6 +87,11 @@ class AllNewsFeedsSensor(SensorEntity):
 
     @callback
     def _feed_changed(self, event) -> None:
+        self._recalculate()
+        self.async_write_ha_state()
+
+    @callback
+    def _midnight(self, now) -> None:
         self._recalculate()
         self.async_write_ha_state()
 
@@ -147,5 +159,6 @@ class AllNewsFeedsSensor(SensorEntity):
             )
             total += len(tracks)
         self._attr_native_value = total
-        self._attr_extra_state_attributes = {"sources": sources}
+        # Clean the text up and add a read-aloud summary and one merged list.
+        self._attr_extra_state_attributes = build(sources, dt_util.now().date())
         _LOGGER.debug("Combined %s articles from %s sources", total, len(sources))

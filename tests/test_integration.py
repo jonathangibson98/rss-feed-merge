@@ -245,3 +245,44 @@ async def test_options_flow(hass: HomeAssistant):
         assert r["type"] == "create_entry"
         await hass.async_block_till_done()
     assert _sensor(hass).state == "4"  # reloaded with 2 articles + 2 songs
+
+
+# ---- friendly output -------------------------------------------------------
+
+from datetime import datetime  # noqa: E402
+
+from .test_friendly import entry as muspy_entry  # noqa: E402
+
+
+async def test_friendly_attributes_and_midnight_rollover(hass: HomeAssistant):
+    hass.states.async_set("sensor.jon", "2", {"friendly_name": "Jon", "entries": [
+        muspy_entry("Starset", "Voyager", "2026-12-04: Voyager (Album)"),
+        muspy_entry("21 Savage", "Cookin", "2026-11-23: Cookin (Single)"),
+    ]})
+    hass.states.async_set("sensor.mj", "1", {"friendly_name": "MJ", "entries": [
+        muspy_entry("21 Savage", "Cookin", "2026-11-23: Cookin (Single)"),
+    ]})
+    tz = dt_util.get_default_time_zone()
+    day3 = datetime(2026, 12, 3, 12, 0, tzinfo=tz)
+    # No Spotify here: its own refresh timer would also recalculate and hide a missing midnight timer.
+    with patch("custom_components.rss_feed_merge.sensor.dt_util.now", return_value=day3):
+        await _setup(hass, {"name": "New Music", "feeds": ["sensor.jon", "sensor.mj"]})
+        st = _sensor(hass)
+        a = st.attributes
+        assert st.state == "3"  # still the raw count of everything
+        assert a["summary"] == (
+            "Coming up: Starset: Voyager (Album, Dec 4) [Jon]. "
+            "Out now: 21 Savage: Cookin (Single, Nov 23) [Jon, MJ]."
+        )
+        assert a["combined_count"] == 2 and a["upcoming_count"] == 1
+        assert "amazon" not in str(a).lower() and "<p>" not in str(a)
+        assert a["sources"][0]["entries"][0] == {"title": "Starset - Voyager", "summary": "Album, coming Dec 4"}
+
+        # Next day at midnight nothing changed in any feed, but it should now be out.
+        day4 = datetime(2026, 12, 4, 0, 0, 10, tzinfo=tz)
+        with patch("custom_components.rss_feed_merge.sensor.dt_util.now", return_value=day4):
+            async_fire_time_changed(hass, day4)
+            await hass.async_block_till_done()
+        a = _sensor(hass).attributes
+        assert a["upcoming_count"] == 0
+        assert a["summary"].startswith("Out now: Starset: Voyager (Album, Dec 4)")
